@@ -1,6 +1,7 @@
 import AppKit
 
-/// GitHub Releases의 최신 버전을 확인해 새 버전이 있으면 알려 준다. 설치는 사용자가 DMG로 직접 한다.
+/// GitHub Releases의 최신 버전을 확인해 새 버전이 있으면 알려 준다.
+/// 설치는 UpdateInstaller가 알아서 하고, 그럴 수 없으면 사용자가 DMG로 직접 한다.
 final class UpdateChecker {
     static let repo = "ifmtplaystore/mhanja"
 
@@ -71,21 +72,40 @@ final class UpdateChecker {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
         a.messageText = "MHanja \(release.version) 업데이트가 있습니다"
-        var info = "지금 버전은 \(current)입니다. 다운로드한 DMG를 열어 응용 프로그램 폴더의 MHanja를 바꾸면 됩니다."
+        let installable = release.dmgURL != nil && UpdateInstaller.canInstall
+        var info = installable
+            ? "지금 버전은 \(current)입니다. 업데이트를 누르면 새 버전으로 바꾸고 다시 실행합니다."
+            : "지금 버전은 \(current)입니다. 다운로드한 DMG를 열어 응용 프로그램 폴더의 MHanja를 바꾸면 됩니다."
         let notes = Self.plainText(release.notes)
         if !notes.isEmpty { info += "\n\n" + (notes.count > 600 ? notes.prefix(600) + "…" : notes) }
         a.informativeText = info
-        a.addButton(withTitle: "다운로드")
+        a.addButton(withTitle: installable ? "업데이트" : "다운로드")
         a.addButton(withTitle: "나중에")
         if !userInitiated { a.addButton(withTitle: "이 버전 건너뛰기") }
         switch a.runModal() {
         case .alertFirstButtonReturn:
-            NSWorkspace.shared.open(release.dmgURL ?? release.pageURL)
+            guard installable, let dmg = release.dmgURL else {
+                NSWorkspace.shared.open(release.dmgURL ?? release.pageURL)
+                return
+            }
+            UpdateInstaller.install(from: dmg, version: release.version) { [weak self] reason in
+                self?.installFailed(release, reason: reason)
+            }
         case .alertThirdButtonReturn:
             defaults.set(release.version, forKey: "skippedVersion")
         default:
             break
         }
+    }
+
+    private func installFailed(_ release: Release, reason: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "업데이트하지 못했습니다"
+        a.informativeText = reason + "\n\nDMG를 받아 응용 프로그램 폴더의 MHanja를 직접 바꿔 주세요."
+        a.addButton(withTitle: "DMG 받기")
+        a.addButton(withTitle: "닫기")
+        if a.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(release.dmgURL ?? release.pageURL) }
     }
 
     private func alert(_ title: String, _ text: String) {
