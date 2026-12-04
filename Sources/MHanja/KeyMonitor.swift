@@ -1,20 +1,21 @@
 import AppKit
 import Carbon
 
-/// 전역 키 입력을 감시해 "자음/음절 + 트리거 키"를 감지한다.
+/// 전역 키 입력을 감시해 "자음/음절 + 트리거 키"와 입력 언어 전환 키를 감지한다.
 final class KeyMonitor {
     var enabled = true
     var trigger: Trigger = .rightOption
-    /// 트리거 키 사용자 정의 창이 열려 있는 동안에는 아무것도 가로채지 않는다
+    /// 입력 언어 전환 키 (nil이면 사용 안 함)
+    var languageKey: Trigger?
+    /// 키 사용자 정의 창이 열려 있는 동안에는 아무것도 가로채지 않는다
     var suspended = false
 
     private let tracker = HangulTracker()
     private let panel = CandidatePanel()
     private var tap: CFMachPort?
-    private var triggerDown = false
-    private var otherKeyWhileTrigger = false
+    private var tappedModifier: Int64?   // 단독으로 눌린 보조키 (떼기 전에 다른 키가 끼면 nil)
     private var keystrokesToReplace = 0
-    private var swallowedKey: Int64?   // 키 조합 트리거로 삼킨 키 (짝이 되는 keyUp·자동 반복도 삼킨다)
+    private var swallowedKey: Int64?   // 키 조합 트리거·전환 키로 삼킨 키 (짝이 되는 keyUp·자동 반복도 삼킨다)
 
     init() {
         panel.onSelect = { [weak self] text in
@@ -77,7 +78,14 @@ final class KeyMonitor {
     private func handleKeyDown(_ event: CGEvent) -> Unmanaged<CGEvent>? {
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         let flags = event.flags
-        if triggerDown { otherKeyWhileTrigger = true }
+        tappedModifier = nil
+
+        // 입력 언어 전환 키 조합은 언제나 가로챈다
+        if languageKey?.matches(keyCode: keyCode, flags: flags) == true {
+            if swallowedKey != keyCode || event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { switchLanguage() }
+            swallowedKey = keyCode
+            return nil
+        }
 
         // 키 조합 트리거: 바꿀 글자가 있을 때만 가로채고, 아니면 원래 단축키로 그대로 보낸다
         if trigger.matches(keyCode: keyCode, flags: flags) {
@@ -109,19 +117,28 @@ final class KeyMonitor {
         return Unmanaged.passUnretained(event)
     }
 
+    /// 보조키 단독 트리거·전환 키: 다른 키 없이 눌렀다 뗐을 때 실행한다
     private func handleFlagsChanged(_ event: CGEvent) {
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
-        guard let flag = trigger.modifierFlag, keyCode == trigger.keyCode else {
-            if triggerDown { otherKeyWhileTrigger = true }
+        let key = [trigger, languageKey].compactMap { $0 }.first { $0.isModifierOnly && $0.keyCode == keyCode }
+        guard let key, let flag = key.modifierFlag else {
+            tappedModifier = nil
             return
         }
         if event.flags.contains(flag) {
-            triggerDown = true
-            otherKeyWhileTrigger = false
-        } else {
-            if triggerDown && !otherKeyWhileTrigger { fire() }
-            triggerDown = false
+            // 다른 보조키를 누른 채라면 단독 누르기가 아니다
+            let held = event.flags.intersection(Trigger.comboFlags.union(.maskSecondaryFn))
+            tappedModifier = held == flag ? keyCode : nil
+        } else if tappedModifier == keyCode {
+            tappedModifier = nil
+            if key == trigger { fire() } else { switchLanguage() }
         }
+    }
+
+    private func switchLanguage() {
+        if panel.isVisible { panel.hide() }
+        tracker.reset()
+        InputSourceSwitcher.toggle()
     }
 
     /// 후보 창을 띄웠으면 true

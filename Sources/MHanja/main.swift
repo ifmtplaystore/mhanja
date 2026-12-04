@@ -10,12 +10,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var running = false
     private var triggerID = "rightOption"   // 미리 정한 키의 id 또는 "custom"
     private var customTrigger: Trigger?
+    private var languageKeyID = "none"      // "none", 미리 정한 키의 id 또는 "custom"
+    private var customLanguageKey: Trigger?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         monitor.enabled = defaults.object(forKey: "enabled") as? Bool ?? true
         triggerID = defaults.string(forKey: "trigger") ?? "rightOption"
         customTrigger = Trigger(dictionary: defaults.dictionary(forKey: "customTrigger"))
+        languageKeyID = defaults.string(forKey: "languageKey") ?? "none"
+        customLanguageKey = Trigger(dictionary: defaults.dictionary(forKey: "customLanguageKey"))
         applyTrigger()
+        applyLanguageKey()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = MenuBarIcon.image
@@ -60,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let it = item(preset.trigger.title, #selector(selectTrigger(_:)))
             it.representedObject = preset.id
             it.state = triggerID == preset.id ? .on : .off
+            it.isEnabled = preset.trigger != monitor.languageKey
             triggerMenu.addItem(it)
         }
         triggerMenu.addItem(.separator())
@@ -69,6 +75,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let triggerItem = NSMenuItem(title: "트리거 키", action: nil, keyEquivalent: "")
         triggerItem.submenu = triggerMenu
         menu.addItem(triggerItem)
+
+        let languageMenu = NSMenu()
+        let none = item("사용 안 함", #selector(selectLanguageKey(_:)))
+        none.representedObject = "none"
+        none.state = languageKeyID == "none" ? .on : .off
+        languageMenu.addItem(none)
+        languageMenu.addItem(.separator())
+        for preset in Trigger.presets {
+            let it = item(preset.trigger.title, #selector(selectLanguageKey(_:)))
+            it.representedObject = preset.id
+            it.state = languageKeyID == preset.id ? .on : .off
+            it.isEnabled = preset.trigger != monitor.trigger
+            languageMenu.addItem(it)
+        }
+        languageMenu.addItem(.separator())
+        let customLanguage = item(customLanguageKey.map { "사용자 정의: \($0.title)…" } ?? "사용자 정의…",
+                                  #selector(customizeLanguageKey))
+        customLanguage.state = languageKeyID == "custom" ? .on : .off
+        languageMenu.addItem(customLanguage)
+        let languageItem = NSMenuItem(title: "입력 언어 전환 키", action: nil, keyEquivalent: "")
+        languageItem.submenu = languageMenu
+        menu.addItem(languageItem)
 
         let login = item("로그인 시 실행", #selector(toggleLogin))
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -104,18 +132,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         triggerID = id
         defaults.set(id, forKey: "trigger")
         applyTrigger()
+        applyLanguageKey()
         rebuildMenu()
     }
 
     @objc private func customizeTrigger() {
         monitor.suspended = true
-        TriggerRecorder.show(initial: customTrigger, onSave: { [weak self] trigger in
+        let reserved = monitor.languageKey.map { (trigger: $0, name: "입력 언어 전환 키") }
+        TriggerRecorder.show(.trigger, initial: customTrigger, reserved: reserved, onSave: { [weak self] trigger in
             guard let self else { return }
             self.customTrigger = trigger
             self.triggerID = "custom"
             self.defaults.set(trigger.dictionary, forKey: "customTrigger")
             self.defaults.set("custom", forKey: "trigger")
             self.applyTrigger()
+            self.applyLanguageKey()
             self.rebuildMenu()
         }, onClose: { [weak self] in
             self?.monitor.suspended = false
@@ -125,6 +156,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func applyTrigger() {
         let preset = Trigger.presets.first { $0.id == triggerID }?.trigger
         monitor.trigger = (triggerID == "custom" ? customTrigger : preset) ?? .rightOption
+    }
+
+    @objc private func selectLanguageKey(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        languageKeyID = id
+        defaults.set(id, forKey: "languageKey")
+        applyLanguageKey()
+        rebuildMenu()
+    }
+
+    @objc private func customizeLanguageKey() {
+        monitor.suspended = true
+        let reserved = (trigger: monitor.trigger, name: "트리거 키")
+        TriggerRecorder.show(.languageSwitch, initial: customLanguageKey, reserved: reserved, onSave: { [weak self] key in
+            guard let self else { return }
+            self.customLanguageKey = key
+            self.languageKeyID = "custom"
+            self.defaults.set(key.dictionary, forKey: "customLanguageKey")
+            self.defaults.set("custom", forKey: "languageKey")
+            self.applyLanguageKey()
+            self.rebuildMenu()
+        }, onClose: { [weak self] in
+            self?.monitor.suspended = false
+        })
+    }
+
+    private func applyLanguageKey() {
+        let preset = Trigger.presets.first { $0.id == languageKeyID }?.trigger
+        let key = languageKeyID == "custom" ? customLanguageKey : preset
+        // 트리거 키와 같아졌으면 (예: 예전 설정) 트리거 키를 우선한다
+        monitor.languageKey = key == monitor.trigger ? nil : key
     }
 
     @objc private func toggleLogin() {

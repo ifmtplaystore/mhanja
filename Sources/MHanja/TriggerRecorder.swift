@@ -1,19 +1,34 @@
 import AppKit
 import Carbon
 
-/// 트리거 키 > 사용자 정의…: 사용자가 누른 키(조합)를 받아 충돌을 검사하고 저장한다.
+/// 트리거 키·입력 언어 전환 키 > 사용자 정의…: 사용자가 누른 키(조합)를 받아 충돌을 검사하고 저장한다.
 /// 창이 떠 있는 동안에는 ⌘Space 같은 시스템 단축키를 꺼서 그 키도 그대로 받는다.
 final class TriggerRecorder: NSObject, NSWindowDelegate {
+    enum Purpose {
+        case trigger, languageSwitch
+
+        var name: String { self == .trigger ? "트리거 키" : "입력 언어 전환 키" }
+        var heading: String { self == .trigger ? "트리거로 쓸 키나 키 조합을 누르세요" : "입력 언어 전환에 쓸 키나 키 조합을 누르세요" }
+        /// 키 조합을 언제 가로채는지
+        var interception: String {
+            self == .trigger ? "MHanja는 한글을 입력한 직후에만 이 키를 가로챕니다" : "MHanja가 이 키를 늘 가로채므로 원래 단축키는 동작하지 않습니다"
+        }
+    }
+
     private static var current: TriggerRecorder?
 
-    static func show(initial: Trigger?, onSave: @escaping (Trigger) -> Void, onClose: @escaping () -> Void) {
+    /// - reserved: 이미 다른 용도로 쓰는 MHanja 키 (같은 키는 저장할 수 없다)
+    static func show(_ purpose: Purpose, initial: Trigger?, reserved: (trigger: Trigger, name: String)? = nil,
+                     onSave: @escaping (Trigger) -> Void, onClose: @escaping () -> Void) {
         NSApp.activate(ignoringOtherApps: true)
         if let current { current.window.makeKeyAndOrderFront(nil); return }
-        let recorder = TriggerRecorder(initial: initial, onSave: onSave, onClose: onClose)
+        let recorder = TriggerRecorder(purpose: purpose, initial: initial, reserved: reserved, onSave: onSave, onClose: onClose)
         current = recorder
         recorder.open()
     }
 
+    private let purpose: Purpose
+    private let reserved: (trigger: Trigger, name: String)?
     private let onSave: (Trigger) -> Void
     private let onClose: () -> Void
     private let window: NSWindow
@@ -28,12 +43,15 @@ final class TriggerRecorder: NSObject, NSWindowDelegate {
 
     private let width: CGFloat = 440
 
-    private init(initial: Trigger?, onSave: @escaping (Trigger) -> Void, onClose: @escaping () -> Void) {
+    private init(purpose: Purpose, initial: Trigger?, reserved: (trigger: Trigger, name: String)?,
+                 onSave: @escaping (Trigger) -> Void, onClose: @escaping () -> Void) {
+        self.purpose = purpose
+        self.reserved = reserved
         self.onSave = onSave
         self.onClose = onClose
         window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
-        window.title = "트리거 키 사용자 정의"
+        window.title = "\(purpose.name) 사용자 정의"
         window.isReleasedWhenClosed = false
         window.delegate = self
         buildContent()
@@ -42,13 +60,17 @@ final class TriggerRecorder: NSObject, NSWindowDelegate {
 
     private func buildContent() {
         let inner = width - 48
-        let heading = NSTextField(labelWithString: "트리거로 쓸 키나 키 조합을 누르세요")
+        let heading = NSTextField(labelWithString: purpose.heading)
         heading.font = .systemFont(ofSize: 14, weight: .semibold)
 
-        let guide = NSTextField(wrappingLabelWithString:
-            "• 보조키 하나만 눌렀다 떼기 (예: 왼쪽 Option, 오른쪽 Shift, Fn)\n"
+        var guideText = "• 보조키 하나만 눌렀다 떼기 (예: 왼쪽 Option, 오른쪽 Shift, Fn)\n"
             + "• 키 조합: ⌘·⌥·⌃와 함께 다른 키 (예: ⌃Space, ⌥Return)\n"
-            + "• F1–F20은 단독으로도 쓸 수 있습니다")
+            + "• F1–F20은 단독으로도 쓸 수 있습니다"
+        if purpose == .languageSwitch {
+            guideText += "\n• Caps Lock은 시스템 설정 > 키보드 > 입력 소스 > 편집…의 "
+                + "\"Caps Lock 키로 ABC 입력 소스 전환\"으로 켤 수 있습니다"
+        }
+        let guide = NSTextField(wrappingLabelWithString: guideText)
         guide.font = .systemFont(ofSize: 12)
         guide.textColor = .secondaryLabelColor
         guide.preferredMaxLayoutWidth = inner
@@ -159,11 +181,7 @@ final class TriggerRecorder: NSObject, NSWindowDelegate {
             if mods.isEmpty && keyCode == 53 { cancel(); return }                          // Esc
             if mods.isEmpty && (keyCode == 36 || keyCode == 76) && recorded != nil { save(); return } // Return
             if let problem = Trigger.problem(keyCode: keyCode, modifiers: mods) {
-                recorded = nil
-                checkID += 1
-                setKey(Trigger.symbols(mods) + KeyNames.name(keyCode), dim: true)
-                setStatus("⛔️ " + problem, color: .systemRed)
-                saveButton.isEnabled = false
+                reject(Trigger.symbols(mods) + KeyNames.name(keyCode), problem)
                 return
             }
             record(Trigger(keyCode: keyCode, modifiers: mods))
@@ -185,7 +203,19 @@ final class TriggerRecorder: NSObject, NSWindowDelegate {
         setKey(text + " …", dim: true)
     }
 
+    private func reject(_ key: String, _ problem: String) {
+        recorded = nil
+        checkID += 1
+        setKey(key, dim: true)
+        setStatus("⛔️ " + problem, color: .systemRed)
+        saveButton.isEnabled = false
+    }
+
     private func record(_ trigger: Trigger) {
+        if let reserved, reserved.trigger == trigger {
+            reject(trigger.title, "\(reserved.name)로 쓰고 있는 키입니다. 다른 키를 고르세요.")
+            return
+        }
         recorded = trigger
         setKey(trigger.title, dim: false)
         saveButton.isEnabled = true
@@ -216,7 +246,7 @@ final class TriggerRecorder: NSObject, NSWindowDelegate {
         let shown = conflicts.prefix(5).map { "• " + $0 }
         var text = "⚠️ 이미 쓰이고 있는 키입니다\n" + shown.joined(separator: "\n")
         if conflicts.count > shown.count { text += "\n• 외 \(conflicts.count - shown.count)건" }
-        text += "\n저장할 수는 있지만 둘 중 한쪽이 동작하지 않을 수 있습니다. (MHanja는 한글을 입력한 직후에만 이 키를 가로챕니다)"
+        text += "\n저장할 수는 있지만 둘 중 한쪽이 동작하지 않을 수 있습니다. (\(purpose.interception))"
         setStatus(text, color: .labelColor)
     }
 
