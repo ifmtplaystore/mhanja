@@ -7,8 +7,9 @@ final class TriggerRecorder: NSObject, NSWindowDelegate {
     enum Purpose {
         case trigger, languageSwitch
 
-        var name: String { self == .trigger ? "트리거 키" : "입력 언어 전환 키" }
-        var heading: String { self == .trigger ? "트리거로 쓸 키나 키 조합을 누르세요" : "입력 언어 전환에 쓸 키나 키 조합을 누르세요" }
+        var name: String { self == .trigger ? "특수문자/한자 선택키" : "입력 언어 전환 키" }
+        var other: Purpose { self == .trigger ? .languageSwitch : .trigger }
+        var heading: String { self == .trigger ? "특수문자/한자 선택에 쓸 키나 키 조합을 누르세요" : "입력 언어 전환에 쓸 키나 키 조합을 누르세요" }
         /// 키 조합을 언제 가로채는지
         var interception: String {
             self == .trigger ? "MHanja는 한글을 입력한 직후에만 이 키를 가로챕니다" : "MHanja가 이 키를 늘 가로채므로 원래 단축키는 동작하지 않습니다"
@@ -17,7 +18,7 @@ final class TriggerRecorder: NSObject, NSWindowDelegate {
 
     private static var current: TriggerRecorder?
 
-    /// - reserved: 이미 다른 용도로 쓰는 MHanja 키 (같은 키는 저장할 수 없다)
+    /// - reserved: 다른 용도로 쓰는 MHanja 키 (같은 키를 저장하면 그쪽을 무엇으로 바꿀지 따로 묻는다)
     static func show(_ purpose: Purpose, initial: Trigger?, reserved: (trigger: Trigger, name: String)? = nil,
                      onSave: @escaping (Trigger) -> Void, onClose: @escaping () -> Void) {
         NSApp.activate(ignoringOtherApps: true)
@@ -212,15 +213,17 @@ final class TriggerRecorder: NSObject, NSWindowDelegate {
     }
 
     private func record(_ trigger: Trigger) {
-        if let reserved, reserved.trigger == trigger {
-            reject(trigger.title, "\(reserved.name)로 쓰고 있는 키입니다. 다른 키를 고르세요.")
-            return
-        }
         recorded = trigger
         setKey(trigger.title, dim: false)
         saveButton.isEnabled = true
         checkID += 1
         let id = checkID
+
+        if let reserved, reserved.trigger == trigger {
+            setStatus("⚠️ \(reserved.name)로 쓰고 있는 키입니다. 저장하면 \(reserved.name)를 무엇으로 바꿀지 고를 수 있습니다.",
+                      color: .labelColor)
+            return
+        }
 
         let system = ShortcutConflicts.system(trigger)
         if trigger.isModifierOnly {

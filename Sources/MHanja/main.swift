@@ -65,14 +65,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let it = item(preset.trigger.title, #selector(selectTrigger(_:)))
             it.representedObject = preset.id
             it.state = triggerID == preset.id ? .on : .off
-            it.isEnabled = preset.trigger != monitor.languageKey
             triggerMenu.addItem(it)
         }
         triggerMenu.addItem(.separator())
         let custom = item(customTrigger.map { "사용자 정의: \($0.title)…" } ?? "사용자 정의…", #selector(customizeTrigger))
         custom.state = triggerID == "custom" ? .on : .off
         triggerMenu.addItem(custom)
-        let triggerItem = NSMenuItem(title: "트리거 키", action: nil, keyEquivalent: "")
+        let triggerItem = NSMenuItem(title: TriggerRecorder.Purpose.trigger.name, action: nil, keyEquivalent: "")
         triggerItem.submenu = triggerMenu
         menu.addItem(triggerItem)
 
@@ -86,7 +85,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let it = item(preset.trigger.title, #selector(selectLanguageKey(_:)))
             it.representedObject = preset.id
             it.state = languageKeyID == preset.id ? .on : .off
-            it.isEnabled = preset.trigger != monitor.trigger
             languageMenu.addItem(it)
         }
         languageMenu.addItem(.separator())
@@ -94,7 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                   #selector(customizeLanguageKey))
         customLanguage.state = languageKeyID == "custom" ? .on : .off
         languageMenu.addItem(customLanguage)
-        let languageItem = NSMenuItem(title: "입력 언어 전환 키", action: nil, keyEquivalent: "")
+        let languageItem = NSMenuItem(title: TriggerRecorder.Purpose.languageSwitch.name, action: nil, keyEquivalent: "")
         languageItem.submenu = languageMenu
         menu.addItem(languageItem)
 
@@ -129,28 +127,103 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func selectTrigger(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
-        triggerID = id
-        defaults.set(id, forKey: "trigger")
+        choose(Trigger.presets.first { $0.id == id }?.trigger, for: .trigger)
+    }
+
+    @objc private func selectLanguageKey(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        choose(Trigger.presets.first { $0.id == id }?.trigger, for: .languageSwitch)
+    }
+
+    @objc private func customizeTrigger() {
+        customize(.trigger, initial: customTrigger)
+    }
+
+    @objc private func customizeLanguageKey() {
+        customize(.languageSwitch, initial: customLanguageKey)
+    }
+
+    private func customize(_ purpose: TriggerRecorder.Purpose, initial: Trigger?) {
+        monitor.suspended = true
+        let other = purpose.other
+        let reserved = key(for: other).map { (trigger: $0, name: other.name) }
+        TriggerRecorder.show(purpose, initial: initial, reserved: reserved, onSave: { [weak self] key in
+            // 기록 창이 닫힌 다음에 (필요하면 충돌 창을 띄우고) 적용한다
+            DispatchQueue.main.async { self?.choose(key, for: purpose) }
+        }, onClose: { [weak self] in
+            self?.monitor.suspended = false
+        })
+    }
+
+    private func key(for purpose: TriggerRecorder.Purpose) -> Trigger? {
+        purpose == .trigger ? monitor.trigger : monitor.languageKey
+    }
+
+    /// 키를 정한다 (nil은 입력 언어 전환 키 사용 안 함).
+    /// 다른 쪽 키와 같으면 다른 쪽을 무엇으로 바꿀지 묻고, 취소하면 아무것도 바꾸지 않는다.
+    private func choose(_ key: Trigger?, for purpose: TriggerRecorder.Purpose) {
+        let other = purpose.other
+        if let key, key == self.key(for: other) {
+            var options: [Trigger?] = []
+            if let previous = self.key(for: purpose) { options.append(previous) } // 서로 맞바꾸기
+            for preset in Trigger.presets where preset.trigger != key && !options.contains(preset.trigger) {
+                options.append(preset.trigger)
+            }
+            if other == .languageSwitch { options.append(nil) }
+            guard let picked = askReplacement(key, of: other, options: options, swap: self.key(for: purpose) != nil) else { return }
+            store(picked, for: other)
+        }
+        store(key, for: purpose)
         applyTrigger()
         applyLanguageKey()
         rebuildMenu()
     }
 
-    @objc private func customizeTrigger() {
-        monitor.suspended = true
-        let reserved = monitor.languageKey.map { (trigger: $0, name: "입력 언어 전환 키") }
-        TriggerRecorder.show(.trigger, initial: customTrigger, reserved: reserved, onSave: { [weak self] trigger in
-            guard let self else { return }
-            self.customTrigger = trigger
-            self.triggerID = "custom"
-            self.defaults.set(trigger.dictionary, forKey: "customTrigger")
-            self.defaults.set("custom", forKey: "trigger")
-            self.applyTrigger()
-            self.applyLanguageKey()
-            self.rebuildMenu()
-        }, onClose: { [weak self] in
-            self?.monitor.suspended = false
-        })
+    /// 겹친 쪽 키를 무엇으로 바꿀지 추천 목록에서 고르게 한다. 취소하면 nil.
+    private func askReplacement(_ key: Trigger, of other: TriggerRecorder.Purpose, options: [Trigger?], swap: Bool) -> Trigger?? {
+        let alert = NSAlert()
+        alert.messageText = "\(key.title) 키는 이미 \(other.name)로 쓰고 있습니다"
+        alert.informativeText = "\(other.other.name)와 \(other.name)는 같은 키로 정할 수 없습니다. "
+            + "\(other.name)를 무엇으로 바꿀까요?"
+        alert.addButton(withTitle: "바꾸기")
+        alert.addButton(withTitle: "취소")
+
+        let radios = options.enumerated().map { index, option -> NSButton in
+            var title = "\(other.name): " + (option?.title ?? "사용 안 함")
+            if index == 0 && swap { title = "서로 맞바꾸기 — " + title }
+            if index == 0 { title += " (추천)" }
+            let radio = NSButton(radioButtonWithTitle: title, target: self, action: #selector(radioChanged(_:)))
+            radio.state = index == 0 ? .on : .off
+            return radio
+        }
+        let stack = NSStackView(views: radios)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.frame.size = stack.fittingSize
+        alert.accessoryView = stack
+
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn,
+              let index = radios.firstIndex(where: { $0.state == .on }) else { return nil }
+        return .some(options[index])
+    }
+
+    @objc private func radioChanged(_ sender: NSButton) {} // 같은 action을 가진 라디오 버튼끼리 묶인다
+
+    /// 미리 정한 키면 그 id로, 아니면 사용자 정의로 저장한다
+    private func store(_ key: Trigger?, for purpose: TriggerRecorder.Purpose) {
+        let id = key.map { k in Trigger.presets.first { $0.trigger == k }?.id ?? "custom" } ?? "none"
+        switch purpose {
+        case .trigger:
+            triggerID = id
+            if id == "custom", let key { customTrigger = key; defaults.set(key.dictionary, forKey: "customTrigger") }
+            defaults.set(id, forKey: "trigger")
+        case .languageSwitch:
+            languageKeyID = id
+            if id == "custom", let key { customLanguageKey = key; defaults.set(key.dictionary, forKey: "customLanguageKey") }
+            defaults.set(id, forKey: "languageKey")
+        }
     }
 
     private func applyTrigger() {
@@ -158,34 +231,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitor.trigger = (triggerID == "custom" ? customTrigger : preset) ?? .rightOption
     }
 
-    @objc private func selectLanguageKey(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String else { return }
-        languageKeyID = id
-        defaults.set(id, forKey: "languageKey")
-        applyLanguageKey()
-        rebuildMenu()
-    }
-
-    @objc private func customizeLanguageKey() {
-        monitor.suspended = true
-        let reserved = (trigger: monitor.trigger, name: "트리거 키")
-        TriggerRecorder.show(.languageSwitch, initial: customLanguageKey, reserved: reserved, onSave: { [weak self] key in
-            guard let self else { return }
-            self.customLanguageKey = key
-            self.languageKeyID = "custom"
-            self.defaults.set(key.dictionary, forKey: "customLanguageKey")
-            self.defaults.set("custom", forKey: "languageKey")
-            self.applyLanguageKey()
-            self.rebuildMenu()
-        }, onClose: { [weak self] in
-            self?.monitor.suspended = false
-        })
-    }
-
     private func applyLanguageKey() {
         let preset = Trigger.presets.first { $0.id == languageKeyID }?.trigger
         let key = languageKeyID == "custom" ? customLanguageKey : preset
-        // 트리거 키와 같아졌으면 (예: 예전 설정) 트리거 키를 우선한다
+        // 특수문자/한자 선택키와 같아졌으면 (예: 예전 설정) 그쪽을 우선한다
         monitor.languageKey = key == monitor.trigger ? nil : key
     }
 

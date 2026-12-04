@@ -26,7 +26,7 @@ enum AboutPanel {
             s.append(NSAttributedString(string: text, attributes: attrs))
         }
 
-        add("자음·한글 + 트리거 키로 특수문자와 한자를 입력합니다.\n\n", body)
+        add("자음·한글 + 특수문자/한자 선택키로 특수문자와 한자를 입력합니다.\n\n", body)
         add("만든이  ", bold)
         add("IFMT\n", body)
         add("문의/건의  ", bold)

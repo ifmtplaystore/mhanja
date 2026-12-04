@@ -1,29 +1,29 @@
 # MHanja
 
-macOS 메뉴바 앱. 윈도우 한글 입력기처럼 **자음 + 트리거 키**로 특수문자를, **한글 + 트리거 키**로 한자를 입력합니다.
+macOS 메뉴바 앱. 윈도우 한글 입력기처럼 **자음 + 특수문자/한자 선택키**로 특수문자를, **한글 + 특수문자/한자 선택키**로 한자를 입력합니다.
 
 | | 목록 | `Tab` 전체 보기 |
 |---|---|---|
-| **특수문자**<br>`ㅁ` + 트리거 키 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/symbols-list-dark.png"><img src="docs/screenshots/symbols-list.png" alt="ㅁ 특수문자 목록" width="186"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/symbols-grid-dark.png"><img src="docs/screenshots/symbols-grid.png" alt="ㅁ 특수문자 전체 보기" width="412"></picture> |
-| **한자**<br>`한` + 트리거 키 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hanja-list-dark.png"><img src="docs/screenshots/hanja-list.png" alt="한 한자 목록" width="316"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hanja-grid-dark.png"><img src="docs/screenshots/hanja-grid.png" alt="한 한자 전체 보기" width="412"></picture> |
+| **특수문자**<br>`ㅁ` + 특수문자/한자 선택키 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/symbols-list-dark.png"><img src="docs/screenshots/symbols-list.png" alt="ㅁ 특수문자 목록" width="186"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/symbols-grid-dark.png"><img src="docs/screenshots/symbols-grid.png" alt="ㅁ 특수문자 전체 보기" width="412"></picture> |
+| **한자**<br>`한` + 특수문자/한자 선택키 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hanja-list-dark.png"><img src="docs/screenshots/hanja-list.png" alt="한 한자 목록" width="316"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hanja-grid-dark.png"><img src="docs/screenshots/hanja-grid.png" alt="한 한자 전체 보기" width="412"></picture> |
 
 ## 사용법
 
-macOS 기본 입력기(두벌식)를 그대로 쓰면서, 글자를 입력한 직후 트리거 키(기본: 오른쪽 Option)를 눌렀다 뗍니다.
+macOS 기본 입력기(두벌식)를 그대로 쓰면서, 글자를 입력한 직후 특수문자/한자 선택키(기본: 오른쪽 Option)를 눌렀다 뗍니다.
 
 | 입력 | 결과 |
 |---|---|
-| 자음 + 트리거 키 (예: `ㅁ`) | 특수문자 목록 (`※ ☆ ★ → …`), 윈도우 KS X 1001 배열과 같음 |
-| 한글 음절 + 트리거 키 (예: `한`) | 한자 목록과 훈 (`韓 나라 이름`, `漢 한수` …) |
+| 자음 + 특수문자/한자 선택키 (예: `ㅁ`) | 특수문자 목록 (`※ ☆ ★ → …`), 윈도우 KS X 1001 배열과 같음 |
+| 한글 음절 + 특수문자/한자 선택키 (예: `한`) | 한자 목록과 훈 (`韓 나라 이름`, `漢 한수` …) |
 
 목록에서:
 
 - `↑` `↓` 선택, `←` `→` 페이지, 숫자 `1`–`9` 바로 선택, `Enter` 입력, `Esc` 닫기
 - `Tab` 전체 보기 — 모든 문자를 격자로 펼칩니다. 한자는 기본 목록에 KS X 1001 한자만 보이고, 전체 보기에서 나머지 한자까지 보입니다.
 
-메뉴바 아이콘에서 사용 여부, 트리거 키, 입력 언어 전환 키, 로그인 시 실행을 설정할 수 있습니다.
-트리거 키는 오른쪽 Option / Command / Control 중에서 고르거나, **사용자 정의…**에서 원하는 키를 직접 눌러 정합니다. 보조키 하나(왼쪽 Option, Fn 등)를 눌렀다 떼는 방식과 `⌃Space`·`F13` 같은 키 조합을 쓸 수 있고, macOS 키보드 단축키나 실행 중인 앱의 메뉴 단축키와 겹치면 알려 줍니다.
-**입력 언어 전환 키**를 정하면 윈도우의 한/영 키처럼 그 키 하나로 한글과 다른 입력 소스(ABC 등)를 오갑니다(기본: 사용 안 함). 트리거 키와 같은 방식으로 고르거나 직접 눌러 정하며, 트리거 키와 같은 키는 쓸 수 없습니다.
+메뉴바 아이콘에서 사용 여부, 특수문자/한자 선택키, 입력 언어 전환 키, 로그인 시 실행을 설정할 수 있습니다.
+특수문자/한자 선택키는 오른쪽 Option / Command / Control 중에서 고르거나, **사용자 정의…**에서 원하는 키를 직접 눌러 정합니다. 보조키 하나(왼쪽 Option, Fn 등)를 눌렀다 떼는 방식과 `⌃Space`·`F13` 같은 키 조합을 쓸 수 있고, macOS 키보드 단축키나 실행 중인 앱의 메뉴 단축키와 겹치면 알려 줍니다.
+**입력 언어 전환 키**를 정하면 윈도우의 한/영 키처럼 그 키 하나로 한글과 다른 입력 소스(ABC 등)를 오갑니다(기본: 사용 안 함). 특수문자/한자 선택키와 같은 방식으로 고르거나 직접 눌러 정합니다. 두 키는 같을 수 없어서, 같은 키를 고르면 다른 쪽 키를 무엇으로 바꿀지(서로 맞바꾸기 등) 추천 목록에서 고르게 합니다.
 새 버전이 [Releases](../../releases)에 올라오면 알려 줍니다(하루 한 번 확인, 메뉴의 **업데이트 확인…**으로 바로 확인).
 
 처음 실행하면 **시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용**에서 MHanja를 허용해야 합니다. 키 입력 감지와 커서 위치 확인에 필요합니다.
@@ -51,9 +51,9 @@ Apple 공증을 받지 않은 앱이라 처음 실행하면 macOS가 막습니�
 
 ```text
 Sources/MHanja/      앱 소스
-  KeyMonitor.swift       전역 키 감시, 트리거 키 감지
-  Trigger.swift          트리거 키 (보조키 단독 / 키 조합)
-  TriggerRecorder.swift  트리거 키·입력 언어 전환 키 사용자 정의 창
+  KeyMonitor.swift       전역 키 감시, 특수문자/한자 선택키 감지
+  Trigger.swift          특수문자/한자 선택키 (보조키 단독 / 키 조합)
+  TriggerRecorder.swift  특수문자/한자 선택키·입력 언어 전환 키 사용자 정의 창
   ShortcutConflicts.swift  단축키 충돌 검사
   InputSourceSwitcher.swift  입력 언어 전환 (한글 ↔ 다른 입력 소스)
   HangulTracker.swift    입력 중인 자음/음절 추적
